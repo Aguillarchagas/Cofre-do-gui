@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dado do dia</title>
+<meta name="claude:search" content="App pessoal de rotina flexível em forma de dado 3D. A pessoa rola o dado para sortear a ordem das frentes de estudo do dia, pode definir e fixar as tarefas, marca o que fez e vê o placar da semana. Funciona como um mini jogo de sorte para organizar a rotina, com tela azul forte e dado branco.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dado">
+<meta name="theme-color" content="#1f3bff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap">
+<style>
+/* ===== Base ===== */
+:root{color-scheme:dark;--blue:#1f3bff;--deep:#0a1d9e;--ink:#fff;--soft:#c6ceff;--glass:rgba(255,255,255,.14);--yellow:#ffd23f;--green:#00d68f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--blue);color:var(--ink)}
+body{font:16px/1.5 'Space Grotesk',system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:0;background:none}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.app{max-width:460px;margin:0 auto;min-height:100svh;display:flex;flex-direction:column;gap:18px;padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+/* ===== Topo ===== */
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.date{font-size:14px;color:var(--soft)}
+h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing:-.02em}
+.icon-btn{width:48px;height:48px;border-radius:14px;background:var(--glass);display:grid;place-items:center;flex:none}
+.badge{display:none;align-self:flex-start;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--yellow);color:#3a2c00}
+.badge.on{display:inline-flex}
+</style>
+<header class="top">
+  <div>
+    <div class="date" id="date"></div>
+    <h1 id="title">Joga o dado.</h1>
+  </div>
+  <button class="icon-btn" id="openCfg" aria-label="Ajustes">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  </button>
+</header>
+<span class="badge" id="lockBadge">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+  Dia fixado
+</span>
+
+<style>
+/* ===== Dado ===== */
+.stage{height:240px;display:flex;align-items:center;justify-content:center;perspective:820px;position:relative}
+.shadow{position:absolute;bottom:18px;width:150px;height:22px;border-radius:50%;background:rgba(5,15,90,.45);filter:blur(8px);transition:transform .7s}
+.stage.rolling .shadow{transform:scale(.7)}
+.cube{width:168px;height:168px;position:relative;transform-style:preserve-3d;transform:rotateX(-18deg) rotateY(-28deg);transition:transform 1.3s cubic-bezier(.2,.85,.25,1)}
+.stage.rolling .cube{animation:hop 1.3s ease-out}
+@keyframes hop{0%{translate:0 0}30%{translate:0 -46px}60%{translate:0 0}75%{translate:0 -12px}100%{translate:0 0}}
+.face{position:absolute;inset:0;border-radius:24px;background:#fff;color:var(--blue);display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-size:25px;font-weight:700;line-height:1.1;box-shadow:inset 0 0 0 2px #e3e7ff;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.face.dots{font-size:0}
+.face.dots::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--blue);box-shadow:-46px -46px 0 var(--blue),46px 46px 0 var(--blue)}
+.f0{transform:translateZ(84px)}.f1{transform:rotateY(90deg) translateZ(84px);background:#eef0ff}.f2{transform:rotateY(180deg) translateZ(84px)}
+.f3{transform:rotateY(-90deg) translateZ(84px);background:#eef0ff}.f4{transform:rotateX(90deg) translateZ(84px);background:#dfe4ff}.f5{transform:rotateX(-90deg) translateZ(84px);background:#dfe4ff}
+</style>
+<div class="stage" id="stage" aria-live="polite">
+  <div class="shadow"></div>
+  <div class="cube" id="cube">
+    <div class="face f0 dots"></div><div class="face f1 dots"></div><div class="face f2 dots"></div>
+    <div class="face f3 dots"></div><div class="face f4 dots"></div><div class="face f5 dots"></div>
+  </div>
+</div>
+<p class="sr-only" id="announce" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" aria-live="polite"></p>
+
+<style>
+/* ===== Ordem do dia ===== */
+.label{font-size:14px;color:var(--soft)}
+.order{display:flex;gap:8px;flex-wrap:wrap}
+.pill{flex:1 1 96px;padding:12px;border-radius:16px;border:2px dashed rgba(255,255,255,.4);text-align:left;display:flex;flex-direction:column;gap:2px;min-height:68px;position:relative}
+.pill small{font-size:12px;color:var(--soft)}
+.pill b{font-size:18px;line-height:1.2}
+.pill.seen{border:2px solid transparent;background:var(--glass)}
+.pill.now{border:2px solid transparent;background:#fff;color:var(--blue)}
+.pill.now small{color:#6b7cff}
+.pill.ok b{text-decoration:line-through;text-decoration-thickness:2px}
+.pill.ok::after{content:"";position:absolute;top:10px;right:10px;width:18px;height:18px;border-radius:50%;background:var(--green)}
+.tools{display:flex;gap:8px}
+.tool{flex:1;min-height:46px;border-radius:14px;background:var(--glass);font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px}
+.tool.on{background:var(--yellow);color:#3a2c00}
+</style>
+<section style="display:flex;flex-direction:column;gap:10px">
+  <span class="label">ordem de hoje · toque numa frente pra marcar feita</span>
+  <div class="order" id="order"></div>
+  <div class="tools">
+    <button class="tool" id="openDefine">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>
+      Definir tarefas
+    </button>
+    <button class="tool" id="lockBtn"></button>
+  </div>
+</section>
+
+<style>
+/* ===== Semana ===== */
+.week{display:flex;flex-direction:column;gap:8px}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:3px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--soft)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.review{display:none;padding:16px;border-radius:18px;background:#fff;color:var(--blue);flex-direction:column;gap:6px}
+.review.on{display:flex}
+.review b{font-size:18px}
+.review p{margin:0;font-size:15px;color:#3a4bc9}
+</style>
+<section class="week">
+  <span class="label" id="weekSum"></span>
+  <div class="bar" id="bar"></div>
+  <div class="legend" id="legend"></div>
+</section>
+<div class="review" id="review"></div>
+
+<style>
+/* ===== Botão principal ===== */
+.roll{margin-top:auto;height:64px;border-radius:20px;background:#fff;box-shadow:0 6px 0 var(--deep);font-size:20px;font-weight:700;color:var(--blue);transition:transform .08s,box-shadow .08s}
+.roll:active{transform:translateY(6px);box-shadow:0 0 0 var(--deep)}
+</style>
+<button class="roll" id="roll">Rolar</button>
+</div>
+
+<style>
+/* ===== Folhas (definir e ajustes) ===== */
+.sheet-wrap{position:fixed;inset:0;z-index:20;background:rgba(3,8,50,.6);display:none;align-items:flex-end;justify-content:center}
+.sheet-wrap.on{display:flex}
+.sheet{background:#fff;color:#141a40;width:100%;max-width:460px;border-radius:24px 24px 0 0;padding:22px 20px calc(env(safe-area-inset-bottom) + 22px);display:flex;flex-direction:column;gap:12px;max-height:88svh;overflow:auto;-webkit-user-select:text;user-select:text;animation:up .28s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.4}}
+.sheet h2{margin:0;font-size:22px}
+.sheet p{margin:0;font-size:14px;color:#5a6290}
+.sheet label{font-size:13px;font-weight:600;color:#5a6290}
+.row{display:flex;gap:8px;align-items:center}
+.row .n{width:24px;font-weight:700;color:var(--blue)}
+.row input,.row select,.sheet select{flex:1;height:46px;border:1px solid #cfd4f0;border-radius:12px;padding:0 12px;font:16px 'Space Grotesk',sans-serif;background:#fff;color:#141a40}
+.sbtn{min-height:46px;border-radius:12px;background:#eef0ff;color:#141a40;padding:0 14px;font-weight:600}
+.sbtn.main{background:var(--blue);color:#fff}
+.sbtn.warn{color:#c62828}
+.sbtn.x{width:46px;padding:0;flex:none}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.msg{min-height:18px;font-size:13px;color:#c62828}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.toggle input{width:24px;height:24px}
+</style>
+<div class="sheet-wrap" id="defineWrap" role="dialog" aria-modal="true" aria-labelledby="defineT">
+  <div class="sheet">
+    <h2 id="defineT">Definir tarefas do dia</h2>
+    <p>O que você definir aqui fica fixo. Rolar o dado só revela a ordem, sem trocar nada.</p>
+    <div id="defineRows" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button class="sbtn" id="addSlot">+ Adicionar tarefa</button>
+    <div class="msg" id="defineMsg" aria-live="polite"></div>
+    <div class="actions">
+      <button class="sbtn main" id="saveDefine">Fixar essas tarefas</button>
+      <button class="sbtn" data-close>Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-wrap" id="cfgWrap" role="dialog" aria-modal="true" aria-labelledby="cfgT">
+  <div class="sheet">
+    <h2 id="cfgT">Ajustes</h2>
+    <label>Frentes</label>
+    <div id="cfgTopics" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button class="sbtn" id="addTopic">+ Adicionar frente</button>
+    <label for="perDay">Tarefas sorteadas por dia (segunda a sexta)</label>
+    <select id="perDay"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+    <div class="toggle"><label for="sound">Som do dado</label><input type="checkbox" id="sound"></div>
+    <div class="msg" id="cfgMsg" aria-live="polite"></div>
+    <div class="actions">
+      <button class="sbtn main" id="saveCfg">Salvar</button>
+      <button class="sbtn" data-close>Fechar</button>
+      <button class="sbtn warn" id="resetWeek">Zerar semana</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+/* ===== Constantes ===== */
+const KEY = 'dado-do-dia-v1';
+const COLORS = ['#ffd23f', '#ffffff', '#00d68f', '#ff8fb1', '#7ee0ff', '#ffa64d'];
+const DAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const FACE_ROT = [[0, 0], [0, -90], [0, 180], [0, 90], [-90, 0], [90, 0]];
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ===== Utilidades ===== */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const mondayOf = d => { const m = new Date(d); m.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(m); };
+
+/* ===== Estado ===== */
+let S;
+let busy = false;
+const spin = { x: -18, y: -28 };
+
+function load() {
+  try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+  if (!S || !Array.isArray(S.topics)) {
+    S = { topics: ['Inglês', 'IA', 'Estudo'], perDay: 3, sound: true, week: '', counts: {}, day: null };
+  }
+  const now = new Date();
+  if (S.week !== mondayOf(now)) { S.week = mondayOf(now); S.counts = {}; }
+  if (!S.day || S.day.date !== ymd(now)) newDay();
+}
+
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+const count = t => S.counts[t] || 0;
+const isWeekend = () => [0, 6].includes(new Date().getDay());
+
+/* ===== Sorteio (com empurrãozinho pra frente mais atrás) ===== */
+function pick(plan) {
+  const total = t => count(t) + plan.filter(x => x === t).length;
+  const w = S.topics.map(t => 1 / (1 + total(t)));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < S.topics.length; i++) { r -= w[i]; if (r <= 0) return S.topics[i]; }
+  return S.topics[S.topics.length - 1];
+}
+
+function drawSlots() {
+  const wd = new Date().getDay();
+  if (wd === 6) {
+    const weakest = S.topics.slice().sort((a, b) => count(a) - count(b))[0];
+    return [{ t: 'Revisão da semana', special: true }, { t: weakest }];
+  }
+  if (wd === 0) return [{ t: 'Livre', special: true }];
+  const plan = [];
+  for (let i = 0; i < S.perDay; i++) plan.push(pick(plan));
+  return plan.map(t => ({ t }));
+}
+
+function newDay() {
+  S.day = { date: ymd(new Date()), slots: drawSlots().map(s => ({ ...s, done: false })), step: -1, locked: false };
+  save();
+}
+
+function redraw() {
+  S.day.slots = drawSlots().map(s => ({ ...s, done: false }));
+  S.day.step = -1;
+}
+
+/* ===== Ações ===== */
+function roll() {
+  if (busy) return;
+  const d = S.day;
+  if (d.step >= d.slots.length - 1) {
+    if (d.locked) d.step = -1;
+    else redraw();
+  }
+  d.step++;
+  save();
+  const target = d.slots[d.step].t;
+  const face = Math.floor(Math.random() * 4);
+  $$('#cube .face').forEach((f, k) => {
+    f.classList.toggle('dots', k !== face);
+    f.textContent = k === face ? target : '';
+  });
+  const [rx, ry] = FACE_ROT[face];
+  const turns = 2 + Math.floor(Math.random() * 2);
+  spin.x = Math.ceil(spin.x / 360) * 360 + turns * 360 + rx - 18;
+  spin.y = Math.ceil(spin.y / 360) * 360 + turns * 360 + ry - 28;
+  const stage = $('#stage');
+  stage.classList.remove('rolling'); void stage.offsetWidth; stage.classList.add('rolling');
+  $('#cube').style.transform = `rotateX(${spin.x}deg) rotateY(${spin.y}deg)`;
+  playRoll();
+  busy = true;
+  setTimeout(() => {
+    busy = false;
+    $('#announce').textContent = `Saiu: ${target}`;
+    render();
+  }, REDUCED ? 0 : 1250);
+}
+
+function toggleDone(i, el) {
+  const s = S.day.slots[i];
+  if (i > S.day.step) return;
+  s.done = !s.done;
+  if (!s.special) S.counts[s.t] = Math.max(0, count(s.t) + (s.done ? 1 : -1));
+  save();
+  render();
+  if (s.done) { confetti(el); playDing(); }
+}
+
+function toggleLock() {
+  S.day.locked = !S.day.locked;
+  save();
+  render();
+}
+
+/* ===== Tela ===== */
+function render() {
+  const d = S.day, now = new Date();
+  $('#date').textContent = `${DAYS[now.getDay()]}, ${now.getDate()}/${pad(now.getMonth() + 1)}`;
+  $('#title').textContent = now.getDay() === 0 ? 'Hoje é livre.' : now.getDay() === 6 ? 'Dia de revisão.' : 'Joga o dado.';
+  $('#lockBadge').classList.toggle('on', d.locked);
+
+  const nowIdx = d.slots.findIndex((s, i) => i <= d.step && !s.done);
+  $('#order').innerHTML = d.slots.map((s, i) => {
+    const hidden = i > d.step;
+    const cls = s.done ? 'seen ok' : i === nowIdx ? 'now' : hidden ? '' : 'seen';
+    const tag = s.done ? 'feito' : i === nowIdx ? 'agora' : hidden ? '?' : 'na fila';
+    return `<button class="pill ${cls}" data-i="${i}" ${hidden ? 'aria-disabled="true"' : ''} aria-label="${hidden ? `Tarefa ${i + 1}, ainda escondida` : `${esc(s.t)}, ${tag}`}">
+      <small>${i + 1}º · ${tag}</small><b>${hidden ? '···' : esc(s.t)}</b></button>`;
+  }).join('');
+  $$('#order .pill').forEach(p => p.onclick = () => toggleDone(+p.dataset.i, p));
+
+  const lock = $('#lockBtn');
+  lock.classList.toggle('on', d.locked);
+  lock.innerHTML = d.locked
+    ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg> Desfixar dia'
+    : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Fixar dia';
+
+  const all = d.step >= d.slots.length - 1;
+  $('#roll').textContent = d.step < 0 ? 'Rolar' : !all ? 'Rolar a próxima' : d.locked ? 'Rever a ordem' : 'Rolar o dia de novo';
+
+  const total = S.topics.reduce((a, t) => a + count(t), 0);
+  $('#weekSum').textContent = `semana · ${total} feitas`;
+  $('#bar').innerHTML = S.topics.map((t, i) => `<div style="flex:${total ? Math.max(count(t), 0.15) : 1};background:${COLORS[i % COLORS.length]}"></div>`).join('');
+  $('#legend').innerHTML = S.topics.map((t, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(t)} ${count(t)}</span>`).join('');
+
+  const rev = $('#review');
+  rev.classList.toggle('on', now.getDay() === 6);
+  if (now.getDay() === 6) {
+    const sorted = S.topics.slice().sort((a, b) => count(a) - count(b));
+    rev.innerHTML = `<b>Revisão da semana</b>
+      <p>Mais praticada: ${esc(sorted[sorted.length - 1])} (${count(sorted[sorted.length - 1])}). Mais parada: ${esc(sorted[0])} (${count(sorted[0])}).</p>
+      <p>O que rendeu? O que ficou parado? O reforço de hoje é ${esc(sorted[0])}.</p>`;
+  }
+}
+
+/* ===== Efeitos ===== */
+function confetti(el) {
+  if (REDUCED || !el) return;
+  const r = el.getBoundingClientRect();
+  for (let i = 0; i < 16; i++) {
+    const p = document.createElement('span');
+    const size = 6 + Math.random() * 6;
+    p.style.cssText = `position:fixed;z-index:30;left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;width:${size}px;height:${size}px;border-radius:${Math.random() > .5 ? '50%' : '2px'};background:${COLORS[i % COLORS.length]};pointer-events:none`;
+    document.body.appendChild(p);
+    const a = Math.random() * Math.PI * 2, dist = 50 + Math.random() * 70;
+    p.animate([
+      { transform: 'translate(0,0) rotate(0)', opacity: 1 },
+      { transform: `translate(${Math.cos(a) * dist}px,${Math.sin(a) * dist - 30}px) rotate(${Math.random() * 360}deg)`, opacity: 0 }
+    ], { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.2,.8,.3,1)' }).onfinish = () => p.remove();
+  }
+}
+
+let audio;
+function ctx() {
+  if (!S.sound) return null;
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); return audio; } catch (e) { return null; }
+}
+function tick(ac, t, freq, len, vol) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+}
+function playRoll() {
+  const ac = ctx(); if (!ac) return;
+  const t = ac.currentTime;
+  [0, .12, .26, .44, .66, .9].forEach((d, k) => tick(ac, t + d, 180 + Math.random() * 120, .06, .18 - k * .02));
+}
+function playDing() {
+  const ac = ctx(); if (!ac) return;
+  const t = ac.currentTime;
+  tick(ac, t, 880, .25, .15); tick(ac, t + .09, 1320, .3, .12);
+}
+
+/* ===== Definir tarefas ===== */
+function defineRow(t, i) {
+  const opts = [...new Set([...S.topics, t])].filter(Boolean)
+    .map(o => `<option ${o === t ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  return `<div class="row"><span class="n">${i + 1}</span><select aria-label="Tarefa ${i + 1}">${opts}</select><button class="sbtn x" data-del aria-label="Remover tarefa">✕</button></div>`;
+}
+function renumber(box) { [...box.children].forEach((r, i) => { r.querySelector('.n').textContent = i + 1; }); }
+function bindDel(box) { box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { b.parentElement.remove(); renumber(box); }); }
+
+function openDefine() {
+  const box = $('#defineRows');
+  box.innerHTML = S.day.slots.map((s, i) => defineRow(s.t, i)).join('');
+  bindDel(box);
+  $('#defineMsg').textContent = '';
+  $('#defineWrap').classList.add('on');
+}
+$('#addSlot').onclick = () => {
+  const box = $('#defineRows');
+  if (box.children.length >= 8) { $('#defineMsg').textContent = 'No máximo 8 tarefas por dia.'; return; }
+  box.insertAdjacentHTML('beforeend', defineRow(S.topics[0], box.children.length));
+  bindDel(box);
+};
+$('#saveDefine').onclick = () => {
+  const chosen = $$('#defineRows select').map(s => s.value);
+  if (!chosen.length) { $('#defineMsg').textContent = 'Coloque pelo menos uma tarefa.'; return; }
+  const oldDone = S.day.slots.filter(s => s.done && !s.special).map(s => s.t);
+  const slots = chosen.map(t => {
+    const k = oldDone.indexOf(t);
+    if (k >= 0) { oldDone.splice(k, 1); return { t, done: true }; }
+    return { t, done: false };
+  });
+  S.day.slots = slots;
+  S.day.step = slots.length - 1;
+  S.day.locked = true;
+  save();
+  closeSheets();
+  render();
+};
+
+/* ===== Ajustes ===== */
+const topicRow = (t, i) => `<div class="row"><input value="${esc(t)}" aria-label="Frente ${i + 1}" maxlength="24"><button class="sbtn x" data-del aria-label="Remover frente">✕</button></div>`;
+function openCfg() {
+  const box = $('#cfgTopics');
+  box.innerHTML = S.topics.map(topicRow).join('');
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => b.parentElement.remove());
+  $('#perDay').value = String(S.perDay);
+  $('#sound').checked = !!S.sound;
+  $('#cfgMsg').textContent = '';
+  resetArmed = false;
+  $('#cfgWrap').classList.add('on');
+}
+$('#addTopic').onclick = () => {
+  const box = $('#cfgTopics');
+  box.insertAdjacentHTML('beforeend', topicRow('', box.children.length));
+  const row = box.lastElementChild;
+  row.querySelector('[data-del]').onclick = () => row.remove();
+  row.querySelector('input').focus();
+};
+$('#saveCfg').onclick = () => {
+  const list = [...new Set($$('#cfgTopics input').map(i => i.value.trim()).filter(Boolean))];
+  if (list.length < 1) { $('#cfgMsg').textContent = 'Deixe pelo menos uma frente.'; return; }
+  const per = +$('#perDay').value;
+  const changed = list.join('|') !== S.topics.join('|') || per !== S.perDay;
+  S.topics = list;
+  S.perDay = per;
+  S.sound = $('#sound').checked;
+  Object.keys(S.counts).forEach(k => { if (!list.includes(k)) delete S.counts[k]; });
+  if (changed && !S.day.locked) redraw();
+  save();
+  closeSheets();
+  render();
+};
+let resetArmed = false;
+$('#resetWeek').onclick = () => {
+  if (!resetArmed) { resetArmed = true; $('#cfgMsg').textContent = 'Toque de novo pra zerar o placar da semana.'; return; }
+  resetArmed = false;
+  S.counts = {};
+  S.day.slots.forEach(s => { s.done = false; });
+  save();
+  $('#cfgMsg').textContent = 'Placar zerado.';
+  render();
+};
+
+/* ===== Início ===== */
+function closeSheets() { $$('.sheet-wrap').forEach(w => w.classList.remove('on')); }
+$$('[data-close]').forEach(b => b.onclick = closeSheets);
+$$('.sheet-wrap').forEach(w => w.addEventListener('click', e => { if (e.target === w) closeSheets(); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+$('#roll').onclick = roll;
+$('#lockBtn').onclick = toggleLock;
+$('#openDefine').onclick = openDefine;
+$('#openCfg').onclick = openCfg;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.day.date !== ymd(new Date())) { load(); render(); }
+});
+
+load();
+render();
+}
+</script>
+</body>
+</html>
