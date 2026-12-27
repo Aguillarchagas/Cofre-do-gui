@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dado">
 <meta name="theme-color" content="#1f3bff">
+<meta http-equiv="Cache-Control" content="no-cache">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -43,7 +44,7 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
     <div class="date" id="date"></div>
     <h1 id="title">Joga o dado.</h1>
   </div>
-  <button class="icon-btn" id="openCfg" aria-label="Ajustes">
+  <button class="icon-btn" id="openCfg" aria-label="Editar frentes">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
   </button>
 </header>
@@ -111,6 +112,7 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
 .roll:active{transform:translateY(6px);box-shadow:0 0 0 var(--deep)}
 </style>
 <button class="roll" id="roll">Rolar</button>
+<small style="text-align:center;font-size:12px;color:var(--soft)">versão 3</small>
 </div>
 
 <style>
@@ -137,12 +139,10 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
 
 <div class="sheet-wrap" id="cfgWrap" role="dialog" aria-modal="true" aria-labelledby="cfgT">
   <div class="sheet">
-    <h2 id="cfgT">Ajustes</h2>
+    <h2 id="cfgT">Editar frentes</h2>
     <label>Frentes</label>
     <div id="cfgTopics" style="display:flex;flex-direction:column;gap:8px"></div>
     <button class="sbtn" id="addTopic">+ Adicionar frente</button>
-    <label for="perDay">Tarefas sorteadas por dia (segunda a sexta)</label>
-    <select id="perDay"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
     <div class="toggle"><label for="sound">Som do dado</label><input type="checkbox" id="sound"></div>
     <div class="msg" id="cfgMsg" aria-live="polite"></div>
     <div class="actions">
@@ -192,19 +192,24 @@ const count = t => S.counts[t] || 0;
 const isWeekend = () => [0, 6].includes(new Date().getDay());
 
 /* ===== Sorteio (com empurrãozinho pra frente mais atrás) ===== */
-function pick(plan) {
+function pick(pool, plan) {
   const total = t => count(t) + plan.filter(x => x === t).length;
-  const w = S.topics.map(t => 1 / (1 + total(t)));
+  const w = pool.map(t => 1 / (1 + total(t)));
   let r = Math.random() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < S.topics.length; i++) { r -= w[i]; if (r <= 0) return S.topics[i]; }
-  return S.topics[S.topics.length - 1];
+  for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }
+  return pool[pool.length - 1];
 }
 
+/* Todo dia saem todas as frentes, uma vez cada, em ordem sorteada.
+   A frente mais atrasada na semana tende a sair primeiro. */
 function drawSlots() {
-  const wd = new Date().getDay();
-  if (wd === 0) return [{ t: 'Livre', special: true }];
-  const plan = [];
-  for (let i = 0; i < S.perDay; i++) plan.push(pick(plan));
+  if (new Date().getDay() === 0) return [{ t: 'Livre', special: true }];
+  const pool = S.topics.slice(), plan = [];
+  while (pool.length) {
+    const t = pick(pool, plan);
+    plan.push(t);
+    pool.splice(pool.indexOf(t), 1);
+  }
   return plan.map(t => ({ t }));
 }
 
@@ -330,7 +335,6 @@ function openCfg() {
   const box = $('#cfgTopics');
   box.innerHTML = S.topics.map(topicRow).join('');
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => b.parentElement.remove());
-  $('#perDay').value = String(S.perDay);
   $('#sound').checked = !!S.sound;
   $('#cfgMsg').textContent = '';
   resetArmed = false;
@@ -346,10 +350,8 @@ $('#addTopic').onclick = () => {
 $('#saveCfg').onclick = () => {
   const list = [...new Set($$('#cfgTopics input').map(i => i.value.trim()).filter(Boolean))];
   if (list.length < 1) { $('#cfgMsg').textContent = 'Deixe pelo menos uma frente.'; return; }
-  const per = +$('#perDay').value;
-  const changed = list.join('|') !== S.topics.join('|') || per !== S.perDay;
+  const changed = list.join('|') !== S.topics.join('|');
   S.topics = list;
-  S.perDay = per;
   S.sound = $('#sound').checked;
   Object.keys(S.counts).forEach(k => { if (!list.includes(k)) delete S.counts[k]; });
   if (changed) redraw();
