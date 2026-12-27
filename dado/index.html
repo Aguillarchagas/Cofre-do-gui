@@ -47,10 +47,6 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
   </button>
 </header>
-<span class="badge" id="lockBadge">
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-  Dia fixado
-</span>
 
 <style>
 /* ===== Dado ===== */
@@ -94,13 +90,6 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
 <section style="display:flex;flex-direction:column;gap:10px">
   <span class="label">ordem de hoje · toque numa frente pra marcar feita</span>
   <div class="order" id="order"></div>
-  <div class="tools">
-    <button class="tool" id="openDefine">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>
-      Definir tarefas
-    </button>
-    <button class="tool" id="lockBtn"></button>
-  </div>
 </section>
 
 <style>
@@ -109,17 +98,12 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
 .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:3px}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--soft)}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
-.review{display:none;padding:16px;border-radius:18px;background:#fff;color:var(--blue);flex-direction:column;gap:6px}
-.review.on{display:flex}
-.review b{font-size:18px}
-.review p{margin:0;font-size:15px;color:#3a4bc9}
 </style>
 <section class="week">
   <span class="label" id="weekSum"></span>
   <div class="bar" id="bar"></div>
   <div class="legend" id="legend"></div>
 </section>
-<div class="review" id="review"></div>
 
 <style>
 /* ===== Botão principal ===== */
@@ -150,19 +134,6 @@ h1{margin:2px 0 0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
 .toggle input{width:24px;height:24px}
 </style>
-<div class="sheet-wrap" id="defineWrap" role="dialog" aria-modal="true" aria-labelledby="defineT">
-  <div class="sheet">
-    <h2 id="defineT">Definir tarefas do dia</h2>
-    <p>O que você definir aqui fica fixo. Rolar o dado só revela a ordem, sem trocar nada.</p>
-    <div id="defineRows" style="display:flex;flex-direction:column;gap:8px"></div>
-    <button class="sbtn" id="addSlot">+ Adicionar tarefa</button>
-    <div class="msg" id="defineMsg" aria-live="polite"></div>
-    <div class="actions">
-      <button class="sbtn main" id="saveDefine">Fixar essas tarefas</button>
-      <button class="sbtn" data-close>Cancelar</button>
-    </div>
-  </div>
-</div>
 
 <div class="sheet-wrap" id="cfgWrap" role="dialog" aria-modal="true" aria-labelledby="cfgT">
   <div class="sheet">
@@ -211,7 +182,8 @@ function load() {
   }
   const now = new Date();
   if (S.week !== mondayOf(now)) { S.week = mondayOf(now); S.counts = {}; }
-  if (!S.day || S.day.date !== ymd(now)) newDay();
+  const legacy = S.day && (S.day.locked || S.day.slots.some(x => x.t === 'Revisão da semana'));
+  if (!S.day || S.day.date !== ymd(now) || legacy) newDay();
 }
 
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -230,10 +202,6 @@ function pick(plan) {
 
 function drawSlots() {
   const wd = new Date().getDay();
-  if (wd === 6) {
-    const weakest = S.topics.slice().sort((a, b) => count(a) - count(b))[0];
-    return [{ t: 'Revisão da semana', special: true }, { t: weakest }];
-  }
   if (wd === 0) return [{ t: 'Livre', special: true }];
   const plan = [];
   for (let i = 0; i < S.perDay; i++) plan.push(pick(plan));
@@ -241,7 +209,7 @@ function drawSlots() {
 }
 
 function newDay() {
-  S.day = { date: ymd(new Date()), slots: drawSlots().map(s => ({ ...s, done: false })), step: -1, locked: false };
+  S.day = { date: ymd(new Date()), slots: drawSlots().map(s => ({ ...s, done: false })), step: -1 };
   save();
 }
 
@@ -255,8 +223,7 @@ function roll() {
   if (busy) return;
   const d = S.day;
   if (d.step >= d.slots.length - 1) {
-    if (d.locked) d.step = -1;
-    else redraw();
+    redraw();
   }
   d.step++;
   save();
@@ -292,18 +259,11 @@ function toggleDone(i, el) {
   if (s.done) { confetti(el); playDing(); }
 }
 
-function toggleLock() {
-  S.day.locked = !S.day.locked;
-  save();
-  render();
-}
-
 /* ===== Tela ===== */
 function render() {
   const d = S.day, now = new Date();
   $('#date').textContent = `${DAYS[now.getDay()]}, ${now.getDate()}/${pad(now.getMonth() + 1)}`;
-  $('#title').textContent = now.getDay() === 0 ? 'Hoje é livre.' : now.getDay() === 6 ? 'Dia de revisão.' : 'Joga o dado.';
-  $('#lockBadge').classList.toggle('on', d.locked);
+  $('#title').textContent = now.getDay() === 0 ? 'Hoje é livre.' : 'Joga o dado.';
 
   const nowIdx = d.slots.findIndex((s, i) => i <= d.step && !s.done);
   $('#order').innerHTML = d.slots.map((s, i) => {
@@ -315,28 +275,14 @@ function render() {
   }).join('');
   $$('#order .pill').forEach(p => p.onclick = () => toggleDone(+p.dataset.i, p));
 
-  const lock = $('#lockBtn');
-  lock.classList.toggle('on', d.locked);
-  lock.innerHTML = d.locked
-    ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg> Desfixar dia'
-    : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Fixar dia';
-
   const all = d.step >= d.slots.length - 1;
-  $('#roll').textContent = d.step < 0 ? 'Rolar' : !all ? 'Rolar a próxima' : d.locked ? 'Rever a ordem' : 'Rolar o dia de novo';
+  $('#roll').textContent = d.step < 0 ? 'Rolar' : !all ? 'Rolar a próxima' : 'Rolar o dia de novo';
 
   const total = S.topics.reduce((a, t) => a + count(t), 0);
   $('#weekSum').textContent = `semana · ${total} feitas`;
   $('#bar').innerHTML = S.topics.map((t, i) => `<div style="flex:${total ? Math.max(count(t), 0.15) : 1};background:${COLORS[i % COLORS.length]}"></div>`).join('');
   $('#legend').innerHTML = S.topics.map((t, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(t)} ${count(t)}</span>`).join('');
 
-  const rev = $('#review');
-  rev.classList.toggle('on', now.getDay() === 6);
-  if (now.getDay() === 6) {
-    const sorted = S.topics.slice().sort((a, b) => count(a) - count(b));
-    rev.innerHTML = `<b>Revisão da semana</b>
-      <p>Mais praticada: ${esc(sorted[sorted.length - 1])} (${count(sorted[sorted.length - 1])}). Mais parada: ${esc(sorted[0])} (${count(sorted[0])}).</p>
-      <p>O que rendeu? O que ficou parado? O reforço de hoje é ${esc(sorted[0])}.</p>`;
-  }
 }
 
 /* ===== Efeitos ===== */
@@ -378,45 +324,6 @@ function playDing() {
   tick(ac, t, 880, .25, .15); tick(ac, t + .09, 1320, .3, .12);
 }
 
-/* ===== Definir tarefas ===== */
-function defineRow(t, i) {
-  const opts = [...new Set([...S.topics, t])].filter(Boolean)
-    .map(o => `<option ${o === t ? 'selected' : ''}>${esc(o)}</option>`).join('');
-  return `<div class="row"><span class="n">${i + 1}</span><select aria-label="Tarefa ${i + 1}">${opts}</select><button class="sbtn x" data-del aria-label="Remover tarefa">✕</button></div>`;
-}
-function renumber(box) { [...box.children].forEach((r, i) => { r.querySelector('.n').textContent = i + 1; }); }
-function bindDel(box) { box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { b.parentElement.remove(); renumber(box); }); }
-
-function openDefine() {
-  const box = $('#defineRows');
-  box.innerHTML = S.day.slots.map((s, i) => defineRow(s.t, i)).join('');
-  bindDel(box);
-  $('#defineMsg').textContent = '';
-  $('#defineWrap').classList.add('on');
-}
-$('#addSlot').onclick = () => {
-  const box = $('#defineRows');
-  if (box.children.length >= 8) { $('#defineMsg').textContent = 'No máximo 8 tarefas por dia.'; return; }
-  box.insertAdjacentHTML('beforeend', defineRow(S.topics[0], box.children.length));
-  bindDel(box);
-};
-$('#saveDefine').onclick = () => {
-  const chosen = $$('#defineRows select').map(s => s.value);
-  if (!chosen.length) { $('#defineMsg').textContent = 'Coloque pelo menos uma tarefa.'; return; }
-  const oldDone = S.day.slots.filter(s => s.done && !s.special).map(s => s.t);
-  const slots = chosen.map(t => {
-    const k = oldDone.indexOf(t);
-    if (k >= 0) { oldDone.splice(k, 1); return { t, done: true }; }
-    return { t, done: false };
-  });
-  S.day.slots = slots;
-  S.day.step = slots.length - 1;
-  S.day.locked = true;
-  save();
-  closeSheets();
-  render();
-};
-
 /* ===== Ajustes ===== */
 const topicRow = (t, i) => `<div class="row"><input value="${esc(t)}" aria-label="Frente ${i + 1}" maxlength="24"><button class="sbtn x" data-del aria-label="Remover frente">✕</button></div>`;
 function openCfg() {
@@ -445,7 +352,7 @@ $('#saveCfg').onclick = () => {
   S.perDay = per;
   S.sound = $('#sound').checked;
   Object.keys(S.counts).forEach(k => { if (!list.includes(k)) delete S.counts[k]; });
-  if (changed && !S.day.locked) redraw();
+  if (changed) redraw();
   save();
   closeSheets();
   render();
@@ -467,8 +374,6 @@ $$('[data-close]').forEach(b => b.onclick = closeSheets);
 $$('.sheet-wrap').forEach(w => w.addEventListener('click', e => { if (e.target === w) closeSheets(); }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
 $('#roll').onclick = roll;
-$('#lockBtn').onclick = toggleLock;
-$('#openDefine').onclick = openDefine;
 $('#openCfg').onclick = openCfg;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && S.day.date !== ymd(new Date())) { load(); render(); }
